@@ -2,7 +2,7 @@
 #    uv export --no-dev --no-hashes --no-emit-project --format requirements-txt -o requirements.txt
 absl-py==2.5.1 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via mediapipe
-certifi==2026.10.23 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+certifi==2026.11.20 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via mediapipe
 cffi==2.1.1 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via sounddevice
@@ -14,7 +14,7 @@ ffmpeg-python==0.2.0 ; (platform_machine == 'aarch64' and sys_platform == 'linux
     # via secureeye
 flatbuffers==25.12.19 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via mediapipe
-fonttools==4.68.0 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+fonttools==4.69.1 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via matplotlib
 future==1.0.0 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via ffmpeg-python
@@ -37,7 +37,7 @@ opencv-contrib-python==5.1.0.95 ; (platform_machine == 'aarch64' and sys_platfor
     # via
     #   mediapipe
     #   secureeye
-packaging==26.3 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+packaging==26.4 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via matplotlib
 pillow==13.0.0 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
     # via matplotlib
