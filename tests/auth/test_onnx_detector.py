@@ -196,3 +196,29 @@ def test_fake_matches_real_opencv_api():
     """The fake must not drift from the OpenCV build we ship against."""
     assert hasattr(cv2, "FaceDetectorYN")
     assert hasattr(cv2.FaceDetectorYN, "create")
+
+
+def test_warmup_runs_one_detection_at_the_current_size(fake_model):
+    detector, model = fake_model
+
+    detector.warmup()
+
+    assert model.seen_shapes == [(320, 320, 3)]
+    assert model.input_sizes == []
+
+
+def test_warmup_with_a_size_sets_the_input_size(fake_model):
+    detector, model = fake_model
+
+    detector.warmup((640, 480))
+    detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
+
+    assert model.seen_shapes == [(480, 640, 3), (480, 640, 3)]
+    assert model.input_sizes == [(640, 480)]
+
+
+def test_warmup_ignores_what_it_detects(fake_model):
+    detector, model = fake_model
+    model.rows = [_row(0, 0, 20, 20, 0.9)]
+
+    assert detector.warmup() is None

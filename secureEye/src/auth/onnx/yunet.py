@@ -94,6 +94,17 @@ class YuNetDetector(Detector):
         )
         self._input_size = _INITIAL_INPUT_SIZE
 
+    def warmup(self, size: tuple[int, int] | None = None) -> None:
+        """
+        Run one detection on a blank frame, so the first real frame does not
+        pay for the model's lazy initialization.
+
+        :param size: ``(width, height)`` of the frames to expect; the model
+            keeps it as its input size. Default: the current input size.
+        """
+        width, height = self._input_size if size is None else size
+        self.detect(np.zeros((height, width, 3), dtype=np.uint8))
+
     def detect(self, frame: Frame) -> list[Face]:
         image = to_bgr(frame)
         height, width = image.shape[:2]
