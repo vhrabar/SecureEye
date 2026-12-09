@@ -1,5 +1,8 @@
+import builtins
 import hashlib
+import importlib
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -11,6 +14,7 @@ SRC_DIR = str(Path(__file__).resolve().parents[1] / "secureEye" / "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
+import dlib_models  # noqa: E402
 import onnx_models  # noqa: E402
 import paths_factory  # noqa: E402
 
@@ -145,3 +149,58 @@ def test_installed_models_match_their_checksums():
 
 def test_models_dir_resolves_from_paths_factory():
     assert str(onnx_models.models_dir()) == os.fspath(paths_factory.onnx_models_dir_path())
+
+
+def _run_fetch_command(monkeypatch, json_mode):
+    # The dlib files are already in place: these tests are about the ONNX models.
+    monkeypatch.setattr(dlib_models, "missing", lambda: [])
+    args = SimpleNamespace(arguments=[], y=True, plain=False, json=json_mode)
+    monkeypatch.setattr(builtins, "secureEye_args", args, raising=False)
+    monkeypatch.setattr(builtins, "secureEye_user", "alice", raising=False)
+    sys.modules.pop("cli.fetch_models", None)
+    importlib.import_module("cli.fetch_models")
+
+
+def test_cli_json_reports_fetched_models(models_dir, served, monkeypatch, capsys):
+    _run_fetch_command(monkeypatch, json_mode=True)
+
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["ok"] is True
+    assert reply["data"]["fetched"] == []
+    assert reply["data"]["onnx"] == {
+        "fetched": [f.name for f in onnx_models.FILES],
+        "directory": str(models_dir),
+    }
+
+
+def test_cli_json_when_models_present(models_dir, served, monkeypatch, capsys):
+    onnx_models.fetch()
+    served.requested.clear()
+
+    _run_fetch_command(monkeypatch, json_mode=True)
+
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["data"]["onnx"] == {"fetched": [], "directory": str(models_dir)}
+    assert served.requested == []
+
+
+def test_cli_json_reports_failure(models_dir, served, monkeypatch, capsys):
+    served.payloads[onnx_models.FILES[0].name] = b"tampered"
+
+    with pytest.raises(SystemExit) as exit_info:
+        _run_fetch_command(monkeypatch, json_mode=True)
+
+    assert exit_info.value.code == 1
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["ok"] is False
+    assert reply["error"]["code"] == "fetch_failed"
+    assert "ONNX" in reply["error"]["message"]
+
+
+def test_cli_human_output_names_the_models(models_dir, served, monkeypatch, capsys):
+    _run_fetch_command(monkeypatch, json_mode=False)
+
+    out = capsys.readouterr().out
+    assert f"Downloading the ONNX models to {models_dir}" in out
+    for f in onnx_models.FILES:
+        assert "  " + f.name in out

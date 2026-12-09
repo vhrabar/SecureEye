@@ -15,7 +15,10 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import dlib_models  # noqa: E402
+import onnx_models  # noqa: E402
 import paths_factory  # noqa: E402
+
+_ONNX_DIR = "/usr/share/secureEye/onnx-models"
 
 _CONTENT = {f.name: f"fake {f.name}".encode() * 1000 for f in dlib_models.FILES}
 
@@ -118,6 +121,9 @@ def test_real_checksums_match_the_paths_factory_names():
 
 
 def _run_fetch_command(monkeypatch, json_mode):
+    # The ONNX models are already in place: these tests are about the dlib files.
+    monkeypatch.setattr(onnx_models, "missing", lambda directory=None: [])
+    monkeypatch.setattr(onnx_models, "models_dir", lambda: Path(_ONNX_DIR))
     args = SimpleNamespace(arguments=[], y=True, plain=False, json=json_mode)
     monkeypatch.setattr(builtins, "secureEye_args", args, raising=False)
     monkeypatch.setattr(builtins, "secureEye_user", "alice", raising=False)
@@ -141,7 +147,14 @@ def test_cli_json_when_already_present(data_dir, served, monkeypatch, capsys):
     _run_fetch_command(monkeypatch, json_mode=True)
 
     reply = json.loads(capsys.readouterr().out)
-    assert reply == {"ok": True, "data": {"fetched": [], "directory": str(data_dir)}}
+    assert reply == {
+        "ok": True,
+        "data": {
+            "fetched": [],
+            "directory": str(data_dir),
+            "onnx": {"fetched": [], "directory": _ONNX_DIR},
+        },
+    }
     assert served.requested == []
 
 
