@@ -106,6 +106,7 @@ inline constexpr std::array<std::string_view, 3> kRotateModeLabels = {
 inline constexpr auto kSections = std::to_array<ConfigSectionInfo>({
     {.name = "core", .title = "Core", .description = "PAM behaviour, notices and the face detector backend."},
     {.name = "video", .title = "Video", .description = "Capture device, timeout and recognition certainty."},
+    {.name = "recognition", .title = "Recognition", .description = "Face matching for the ONNX pipeline."},
     {.name = "snapshots", .title = "Snapshots", .description = "Saving snapshots of failed and successful attempts."},
     {.name = "debug", .title = "Debug", .description = "Diagnostic reports and verbose logging."},
 });
@@ -357,6 +358,21 @@ inline constexpr auto kOptions = std::to_array<ConfigOption>({
      .help = "Rotate captured frames so that faces are upright.",
      .enumValues = kRotateModes,
      .enumLabels = kRotateModeLabels},
+
+    // [recognition]
+    {.section = "recognition",
+     .key = "threshold",
+     .type = ValueType::Float,
+     .defaultValue = "0.363",
+     .label = "Match threshold",
+     .help = "Smallest cosine similarity between a detected and an enrolled face "
+             "that still counts as a match. Higher is stricter. Experimental: the "
+             "default is OpenCV's suggested value for SFace, not yet tuned.",
+     .hasRange = true,
+     .min = 0.0,
+     .max = 1.0,
+     .note = "onnx pipeline only",
+     .advanced = true},
 
     // [snapshots]
     {
