@@ -17,6 +17,7 @@ namespace {
 const QSet<QString> kNotInSchema = {
     QStringLiteral("rubberstamps/enabled"),
     QStringLiteral("rubberstamps/stamp_rules"),
+    QStringLiteral("recognition/model_id"),
 };
 
 auto toQString(const std::string_view view) -> QString {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import syslog
 import threading
 from dataclasses import dataclass
 from typing import Any
@@ -13,15 +14,40 @@ class DetectorFactoryError(RuntimeError):
     """Raised when a pipeline backend cannot be initialized."""
 
 
+#: Accepted values for ``[core] pipeline``.
+PIPELINES = ("legacy", "onnx")
+
+#: ``[core]`` keys that only the legacy pipeline reads.
+LEGACY_ONLY_KEYS = ("detector_backend", "use_cnn")
+
 # cache built pipelines
 _pipeline_cache: dict[tuple, PipelineBundle] = {}
 _pipeline_cache_lock = threading.Lock()
 
 
+def selected_pipeline(config) -> str:
+    """
+    Return the ``[core] pipeline`` value of ``config``.
+
+    :param config: the config to read
+    :return: one of :data:`PIPELINES`; ``legacy`` when the key is missing
+    :raises DetectorFactoryError: if the value is not a known pipeline
+    """
+    pipeline = config.get("core", "pipeline", fallback="legacy").strip().lower()
+    if pipeline not in PIPELINES:
+        raise DetectorFactoryError(
+            f"Unsupported pipeline: {pipeline!r} (expected one of: {', '.join(PIPELINES)})"
+        )
+    return pipeline
+
+
 def _cache_key(config) -> tuple:
+    pipeline = selected_pipeline(config)
+    if pipeline == "onnx":
+        return (pipeline,)
     backend = config.get("core", "detector_backend", fallback="dlib").strip().lower()
     use_cnn = config.getboolean("core", "use_cnn", fallback=False)
-    return (backend, use_cnn)
+    return (pipeline, backend, use_cnn)
 
 
 @dataclass
@@ -64,10 +90,21 @@ def create_pipeline(config) -> PipelineBundle:
 def _build_pipeline(config) -> PipelineBundle:
     """Create a pipeline from config.
 
-    Supported values for [core] detector_backend:
-    - dlib (default)
-    - mediapipe
+    ``[core] pipeline`` picks the pipeline:
+    - legacy (default): ``[core] detector_backend`` picks dlib (default) or mediapipe
+    - onnx: YuNet + SFace; not available yet
     """
+    if selected_pipeline(config) == "onnx":
+        ignored = [key for key in LEGACY_ONLY_KEYS if config.has_option("core", key)]
+        if ignored:
+            syslog.syslog(
+                syslog.LOG_DEBUG,
+                f"secureEye: pipeline = onnx ignores {', '.join(ignored)} in [core]",
+            )
+        raise DetectorFactoryError(
+            "pipeline = onnx is not available yet; set pipeline = legacy in [core]"
+        )
+
     backend = config.get("core", "detector_backend", fallback="dlib").strip().lower()
 
     if backend == "dlib":
