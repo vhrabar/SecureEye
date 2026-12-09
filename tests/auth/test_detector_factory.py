@@ -163,3 +163,38 @@ def test_failed_onnx_build_is_not_cached():
         create_pipeline(config)
 
     assert detector_factory._pipeline_cache == {}
+
+
+def test_cache_key_ignores_legacy_keys_under_onnx():
+    dlib = _make_config(backend="dlib", use_cnn=True, pipeline="onnx")
+    mediapipe = _make_config(backend="mediapipe", pipeline="onnx")
+
+    assert detector_factory._cache_key(dlib) == detector_factory._cache_key(mediapipe)
+
+
+def test_onnx_pipeline_logs_ignored_legacy_keys(monkeypatch):
+    messages = []
+    monkeypatch.setattr(
+        detector_factory.syslog,
+        "syslog",
+        lambda priority, message: messages.append((priority, message)),
+    )
+
+    with pytest.raises(DetectorFactoryError):
+        create_pipeline(_make_config(backend="dlib", pipeline="onnx"))
+
+    assert messages == [
+        (
+            detector_factory.syslog.LOG_DEBUG,
+            "secureEye: pipeline = onnx ignores detector_backend, use_cnn in [core]",
+        )
+    ]
+
+
+def test_missing_pipeline_key_builds_the_legacy_bundle(monkeypatch):
+    _install_fake_dlib(monkeypatch)
+    implicit = _make_config(backend="dlib")
+    explicit = _make_config(backend="dlib", pipeline="legacy")
+
+    assert detector_factory._cache_key(implicit) == detector_factory._cache_key(explicit)
+    assert create_pipeline(implicit) is create_pipeline(explicit)
