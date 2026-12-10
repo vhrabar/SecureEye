@@ -37,6 +37,7 @@ py_sources = [
     'auth/matching.py',
     'auth/model_store.py',
     'auth/onnx/__init__.py',
+    'auth/onnx/sface.py',
     'auth/onnx/yunet.py',
     'auth/pipeline.py',
     'auth/session.py',
