@@ -56,7 +56,8 @@ class PipelineBundle:
     The stages one auth session runs, all behind the pipeline interfaces.
 
     ``legacy_face_detector`` / ``legacy_pose_predictor`` are the raw dlib
-    handles rubberstamps still needs; ``None`` on other backends.
+    handles the ``nod`` rubberstamp prefers when present; ``None`` on other
+    backends, where it tracks ``detector``'s landmarks instead.
     """
 
     backend: str

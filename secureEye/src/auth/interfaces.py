@@ -91,6 +91,11 @@ class Detector(ABC):
     Locates faces in a frame. Does not recognize them.
     """
 
+    #: Names of the rows of ``Face.landmarks``, in order; empty when the
+    #: detector returns no landmarks. Lets consumers such as the ``nod``
+    #: rubberstamp find points without knowing the backend.
+    landmark_names: tuple[str, ...] = ()
+
     @abstractmethod
     def detect(self, frame: Frame) -> list[Face]:
         """

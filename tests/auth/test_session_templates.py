@@ -1,3 +1,4 @@
+import configparser
 import json
 import sys
 from pathlib import Path
@@ -80,3 +81,30 @@ def test_empty_user_aborts(env):
     config_path = env.write_config("[core]\npipeline = legacy")
 
     assert AuthSession(config_path).run("") == int(ExitCode.ABORT)
+
+
+def test_rubberstamps_run_without_dlib_and_get_the_detector(env, monkeypatch):
+    import rubberstamps
+
+    from auth.detector_factory import PipelineBundle
+
+    seen = {}
+
+    def execute(config, gtk_proc, opencv):
+        seen.update(opencv)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(rubberstamps, "execute", execute)
+    detector = object()
+    bundle = PipelineBundle(backend="onnx", detector=detector, recognizer=object())
+    config = configparser.ConfigParser()
+    config.read_string("[rubberstamps]\nenabled = true\nstamp_rules = nod 5s failsafe\n")
+
+    code = AuthSession(env.write_config(""))._run_rubberstamps_if_enabled(
+        config, bundle, video_capture=None, clahe=None
+    )
+
+    assert code == 0
+    assert seen["detector"] is detector
+    assert seen["face_detector"] is None
+    assert seen["pose_predictor"] is None
