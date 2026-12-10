@@ -105,10 +105,12 @@ def execute(config, gtk_proc, opencv):  # noqa: C901
         instance.gtk_proc = gtk_proc
         instance.opencv = opencv
 
-        # Set some opensv shorthands
+        # Set some opensv shorthands. The dlib handles are None off the dlib
+        # backend; detector is the active pipeline's Detector.
         instance.video_capture = opencv["video_capture"]
-        instance.face_detector = opencv["face_detector"]
-        instance.pose_predictor = opencv["pose_predictor"]
+        instance.face_detector = opencv.get("face_detector")
+        instance.pose_predictor = opencv.get("pose_predictor")
+        instance.detector = opencv.get("detector")
         instance.clahe = opencv["clahe"]
 
         # Parse and set the 2 required options for all rubberstamps

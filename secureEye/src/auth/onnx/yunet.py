@@ -71,6 +71,8 @@ class YuNetDetector(Detector):
     frame of a different size arrives.
     """
 
+    landmark_names = YUNET_LANDMARKS
+
     def __init__(
         self,
         model_path: str | Path,

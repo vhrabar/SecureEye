@@ -294,13 +294,9 @@ class AuthSession:
         if not config.getboolean("rubberstamps", "enabled", fallback=False):
             return None
 
-        if (
-            detector_bundle.legacy_face_detector is None
-            or detector_bundle.legacy_pose_predictor is None
-        ):
-            print(_("Rubberstamps currently require the dlib detector backend"))
-            return int(ExitCode.RUBBERSTAMP)
-
+        # Stamps run on every backend. One that cannot work on the active
+        # pipeline (nod without eye and nose landmarks) warns and fails as its
+        # rule's failsafe setting asks.
         try:
             import rubberstamps
         except (
@@ -319,6 +315,7 @@ class AuthSession:
                     "video_capture": video_capture,
                     "face_detector": detector_bundle.legacy_face_detector,
                     "pose_predictor": detector_bundle.legacy_pose_predictor,
+                    "detector": detector_bundle.detector,
                     "clahe": clahe,
                 },
             )
