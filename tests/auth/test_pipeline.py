@@ -157,3 +157,44 @@ def test_passed_liveness_is_reported_with_the_match():
 
     assert result.accepted
     assert result.liveness is not None and result.liveness.passed
+
+
+class SimilarityRecognizer(FakeRecognizer):
+    @property
+    def metric(self):
+        return "similarity"
+
+
+def test_similarity_recognizer_accepts_scores_at_or_above_threshold():
+    vectors = {NEAR.bbox: [0.9, 0.1], FAR.bbox: [-1, -1]}
+    bundle = PipelineBundle(
+        backend="fake",
+        detector=FakeDetector([NEAR, FAR]),
+        recognizer=SimilarityRecognizer(vectors),
+        liveness=None,
+    )
+    pipeline = Pipeline(bundle, _templates(), threshold=0.5)
+
+    near, far = pipeline.scan(FRAME)
+
+    assert near.metric == "similarity"
+    assert near.row == 0
+    assert near.accepted
+    assert near.distance == pytest.approx(0.9)
+    assert not far.accepted
+
+
+def test_failed_liveness_is_never_accepted_under_either_metric():
+    liveness = FakeLiveness(live_boxes=set())
+    vectors = {NEAR.bbox: [0.9, 0.1]}
+    for recognizer in (FakeRecognizer(vectors), SimilarityRecognizer(vectors)):
+        bundle = PipelineBundle(
+            backend="fake",
+            detector=FakeDetector([NEAR]),
+            recognizer=recognizer,
+            liveness=liveness,
+        )
+        result = Pipeline(bundle, _templates(), threshold=0.35).match(FRAME, NEAR)
+
+        assert not result.accepted
+        assert result.row == -1

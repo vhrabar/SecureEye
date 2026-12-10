@@ -1,9 +1,12 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 
 import numpy as np
 from numpy.typing import NDArray
+
+#: How two templates are compared: ``"distance"`` (lower is closer) or ``"similarity"`` (higher is closer).
+Metric: TypeAlias = Literal["distance", "similarity"]
 
 #: A captured video frame, colour (H, W, 3) or grayscale (H, W).
 Frame: TypeAlias = NDArray[np.uint8]
@@ -116,6 +119,14 @@ class Recognizer(ABC):
         """
         Length of the vectors produced by :meth:`embed`.
         """
+
+    @property
+    def metric(self) -> Metric:
+        """
+        How two templates are compared: ``"distance"`` (lower is closer, the
+        default) or ``"similarity"`` (higher is closer).
+        """
+        return "distance"
 
     @abstractmethod
     def embed(self, frame: Frame, face: Face) -> Embedding:

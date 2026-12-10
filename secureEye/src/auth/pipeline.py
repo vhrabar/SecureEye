@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .detector_factory import PipelineBundle
-from .interfaces import Face, Frame, LivenessResult
+from .interfaces import Face, Frame, LivenessResult, Metric
 from .matching import best_match, is_match
 from .template_store import Template, TemplateSet
 
@@ -22,9 +22,11 @@ class FaceMatch:
     """
     The outcome for one detected face.
 
-    ``row`` / ``distance`` refer to the nearest row of ``TemplateSet.matrix``;
-    a face that failed liveness was never embedded, so it has ``row == -1``
-    and an infinite distance.
+    ``row`` / ``distance`` refer to the nearest row of ``TemplateSet.matrix``.
+    ``distance`` holds the recognizer's score in ``metric``: a distance when
+    ``metric == "distance"``, a similarity when ``metric == "similarity"``.
+    A face that failed liveness was never embedded, so it has ``row == -1``
+    and an infinite distance; it is only meaningful for ``"distance"``.
     """
 
     face: Face
@@ -32,6 +34,7 @@ class FaceMatch:
     distance: float
     accepted: bool
     liveness: LivenessResult | None = None
+    metric: Metric = "distance"
 
 
 class Pipeline:
@@ -80,20 +83,30 @@ class Pipeline:
         """
         Run liveness, embed ``face`` and compare it to the templates.
         """
+        metric = self.bundle.recognizer.metric
         liveness = None
         if self.bundle.liveness is not None:
             liveness = self.bundle.liveness.check(frame, face)
             if not liveness.passed:
-                return FaceMatch(face, row=-1, distance=math.inf, accepted=False, liveness=liveness)
+                worst = math.inf if metric == "distance" else -math.inf
+                return FaceMatch(
+                    face,
+                    row=-1,
+                    distance=worst,
+                    accepted=False,
+                    liveness=liveness,
+                    metric=metric,
+                )
 
         embedding = self.bundle.recognizer.embed(frame, face)
-        row, distance = best_match(self.templates.matrix, embedding.vector)
+        row, score = best_match(self.templates.matrix, embedding.vector, metric)
         return FaceMatch(
             face,
             row=row,
-            distance=distance,
-            accepted=is_match(distance, self.threshold),
+            distance=score,
+            accepted=is_match(score, self.threshold, metric),
             liveness=liveness,
+            metric=metric,
         )
 
     def owner_of(self, result: FaceMatch) -> Template | None:
