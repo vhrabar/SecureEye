@@ -6,6 +6,7 @@ endif
 datadir = get_option('prefix') / get_option('datadir') / 'secureEye'
 py_conf = configuration_data(paths_dict)
 py_conf.set('data_dir', datadir)
+py_conf.set('onnx_models_dir', datadir / 'onnx-models')
 
 py = import('python').find_installation(paths_dict.get('python_path'))
 
@@ -63,6 +64,7 @@ py_sources = [
     'detectors/utils.py',
     'dlib_models.py',
     'i18n.py',
+    'onnx_models.py',
     'paths_factory.py',
     'recorders/__init__.py',
     'recorders/ffmpeg_reader.py',

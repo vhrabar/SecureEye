@@ -22,7 +22,8 @@ disable
 Disable or enable secureEye.
 .TP
 fetch\-models
-Download the data files the dlib backend needs.
+Download the dlib data files and the ONNX models that are missing.
+Each download is checked against a pinned SHA-256 checksum.
 .TP
 list
 List all saved face models for an user.

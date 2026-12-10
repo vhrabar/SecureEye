@@ -84,8 +84,8 @@
     <annotate key="org.freedesktop.policykit.exec.argv1">disable</annotate>
   </action>
   <action id="com.github.vhrabar.secureeye.models.fetch">
-    <description>Download the dlib data files</description>
-    <message>Authentication is required to download the data files for the dlib backend</message>
+    <description>Download the face recognition models</description>
+    <message>Authentication is required to download the dlib data files and the ONNX models</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

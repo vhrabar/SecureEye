@@ -14,3 +14,6 @@ log_path = PurePath("@log_path@")
 
 # Define the absolute path to the SecureEye data directory
 data_dir = PurePath("@data_dir@")
+
+# Define the absolute path to the bundled ONNX models (YuNet, SFace)
+onnx_models_dir = PurePath("@onnx_models_dir@")
