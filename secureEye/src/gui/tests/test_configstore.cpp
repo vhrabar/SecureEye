@@ -74,6 +74,7 @@ private slots:
     void shippedConfigHasNoProblems();
     void outOfRangeValueIsReportedNotClamped();
     void malformedValuesAreReported();
+    void onnxPipelineIsAccepted();
     void externalChangeReloadsWhenClean();
     void externalChangeWithUnsavedEditsAsksFirst();
     void keptEditsSaveOnTopOfExternalChange();
@@ -250,6 +251,18 @@ void TestConfigStore::malformedValuesAreReported() {
     const QStringList keys = problemKeys(m_store);
     QVERIFY2(keys.contains(QStringLiteral("video/timeout")), qPrintable(keys.join(QStringLiteral(", "))));
     QVERIFY2(keys.contains(QStringLiteral("core/detection_notice")), qPrintable(keys.join(QStringLiteral(", "))));
+}
+
+void TestConfigStore::onnxPipelineIsAccepted() {
+    QByteArray edited = m_shipped;
+    edited.replace("pipeline = legacy", "pipeline = onnx");
+    QVERIFY(edited != m_shipped);
+    writeAll(m_path, edited);
+
+    m_store->load();
+
+    QVERIFY2(m_store->problems().isEmpty(), qPrintable(problemKeys(m_store).join(QStringLiteral(", "))));
+    QCOMPARE(m_store->value(QStringLiteral("core"), QStringLiteral("pipeline")).toString(), QStringLiteral("onnx"));
 }
 
 void TestConfigStore::externalChangeReloadsWhenClean() {

@@ -57,13 +57,13 @@ struct ConfigSectionInfo {
     std::string_view description;
 };
 
-// Add "onnx" once the ONNX pipeline can authenticate (#69, #70); offering it
-// earlier would let the GUI select a pipeline that fails every login.
-inline constexpr std::array<std::string_view, 1> kPipelines = {
+inline constexpr std::array<std::string_view, 2> kPipelines = {
     "legacy",
+    "onnx",
 };
-inline constexpr std::array<std::string_view, 1> kPipelineLabels = {
+inline constexpr std::array<std::string_view, 2> kPipelineLabels = {
     "Legacy (dlib or MediaPipe)",
+    "ONNX (YuNet + SFace, experimental)",
 };
 inline constexpr std::array<std::string_view, 2> kDetectorBackends = {
     "dlib",
@@ -161,7 +161,9 @@ inline constexpr auto kOptions = std::to_array<ConfigOption>({
      .type = ValueType::Enum,
      .defaultValue = "legacy",
      .label = "Recognition pipeline",
-     .help = "Face recognition pipeline. Legacy uses the detector backend below. "
+     .help = "Face recognition pipeline. Legacy uses the detector backend below and "
+             "certainty under Video; ONNX uses the threshold under Recognition and needs "
+             "the models from \"sudo secureEye fetch-models\". "
              "Switching pipelines requires re-enrolling your face models.",
      .enumValues = kPipelines,
      .enumLabels = kPipelineLabels},
