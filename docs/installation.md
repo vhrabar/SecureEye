@@ -18,8 +18,14 @@ available, set `detector_backend = dlib` in `/etc/secureEye/config.ini` (or with
 use.
 
 The packages don't include the dlib data files (about 28 MB). After switching to dlib, download them once with
-`sudo secureEye fetch-models`, or with the **Download dlib data files** button on the app's Dashboard. They are stored
-in `/var/lib/secureeye/dlib-data`.
+`sudo secureEye fetch-models`, or with the **Download recognition models** button on the app's Dashboard. They are
+stored in `/var/lib/secureeye/dlib-data`.
+
+The experimental ONNX pipeline (`pipeline = onnx`) needs neither dlib nor mediapipe, only OpenCV 4.8 or newer
+(`python3-opencv`), which `secure-eye` already depends on. Its two models, YuNet and SFace (about 39 MB), aren't in the
+packages either. `sudo secureEye fetch-models`, or the same Dashboard button, downloads them from
+[opencv_zoo](https://github.com/opencv/opencv_zoo) together with the dlib files, checks them against pinned sha256 sums
+and stores them in `/usr/share/secureEye/onnx-models`. YuNet is MIT licensed and SFace Apache 2.0.
 
 After installing, set up the camera, enroll your face and enable the PAM module as described under
 [Usage](../README.md#usage) in the README. [Enabling the PAM module](#enabling-the-pam-module) below has the
