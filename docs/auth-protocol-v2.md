@@ -73,7 +73,8 @@ Every daemon message carries `"v": 2` and the request's `request_id`.
     "dark_threshold": 60.0,
     "faces": [[0.31, 0.22, 0.28, 0.37]],
     "distance": 2.81,
-    "certainty": 3.5
+    "certainty": 3.5,
+    "metric": "distance"
   },
   "preview": "<base64 JPEG>"
 }
@@ -83,8 +84,12 @@ Every daemon message carries `"v": 2` and the request's `request_id`.
   `multiple`, `face` (one face, not matched) or `match`. Enrollment never reports `match`.
 - `faces`: `[x, y, width, height]` boxes as fractions (0..1) of the frame, so they can be drawn over a preview of any
   size.
-- `distance`: the closest match in this frame, on the `[video] certainty` scale from config.ini; a match is
-  `distance <= certainty`. `null` when nothing was compared, and always `null` during enrollment.
+- `distance`: the closest match in this frame, on the scale of the config key that sets the threshold. `null` when
+  nothing was compared, and always `null` during enrollment.
+- `certainty`: the match threshold, on the same scale.
+- `metric`: which way is closer. `distance` (legacy pipeline): the scale is `[video] certainty` and a match is
+  `distance <= certainty`. `similarity` (`pipeline = onnx`): `distance` is a cosine similarity, the scale is
+  `[recognition] threshold`, and a match is `distance >= certainty`.
 - `preview`: only when the request set `preview: true`, at most every 100 ms, a JPEG no wider than 320 px. Frames in
   between have no `preview`. The boxes in `faces` refer to the previewed image.
 
@@ -119,7 +124,8 @@ id), `label` and `model_id`. The other results are `no_face`, `multiple_faces`, 
 `cancelled` and `preempted`. Nothing is written unless the result is `success`.
 
 `test`: `completed` (ran for `duration_ms`) or `cancelled` / `preempted`, with
-`{"frames", "matched_frames", "best_distance"}`. Also `no_models`, `model_mismatch` (the models are from another
+`{"frames", "matched_frames", "best_distance", "metric"}`. `best_distance` is the closest score of the run: the
+lowest under `metric: "distance"` and the highest under `metric: "similarity"`. Also `no_models`, `model_mismatch` (the models are from another
 recognizer; re-enroll) and `invalid_device`.
 
 ## 6. Priority over the camera

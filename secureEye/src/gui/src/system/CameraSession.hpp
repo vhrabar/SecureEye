@@ -36,9 +36,12 @@ class CameraSession : public QObject {
     Q_PROPERTY(QString frameState READ frameState NOTIFY frameChanged)
     // Face boxes as QRectF fractions (0..1) of the preview image.
     Q_PROPERTY(QVariantList faces READ faces NOTIFY frameChanged)
-    // Closest match in the frame on the config.ini certainty scale; NaN when nothing was compared.
+    // Closest match in the frame on the scale of the threshold in config.ini; NaN when nothing was compared.
     Q_PROPERTY(double distance READ distance NOTIFY frameChanged)
+    // The match threshold: [video] certainty, or [recognition] threshold under pipeline = onnx.
     Q_PROPERTY(double certainty READ certainty NOTIFY frameChanged)
+    // How distance compares with certainty: "distance" matches at or below it, "similarity" at or above it.
+    Q_PROPERTY(QString metric READ metric NOTIFY frameChanged)
     Q_PROPERTY(double darkness READ darkness NOTIFY frameChanged)
     Q_PROPERTY(double darkThreshold READ darkThreshold NOTIFY frameChanged)
     Q_PROPERTY(int frameCount READ frameCount NOTIFY frameChanged)
@@ -104,6 +107,9 @@ public:
     [[nodiscard]] auto certainty() const -> qreal {
         return m_certainty;
     }
+    [[nodiscard]] auto metric() const -> QString {
+        return m_metric;
+    }
     [[nodiscard]] auto darkness() const -> qreal {
         return m_darkness;
     }
@@ -168,6 +174,7 @@ private:
     QVariantList m_faces;
     qreal m_distance;
     qreal m_certainty;
+    QString m_metric;
     qreal m_darkness = 0;
     qreal m_darkThreshold = 0;
     int m_frameCount = 0;

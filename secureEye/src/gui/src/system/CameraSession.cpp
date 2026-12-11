@@ -11,6 +11,9 @@ namespace secureEye {
 
 namespace {
 
+// What reports from daemons before the metric field were measured in
+const QString kDefaultMetric = QStringLiteral("distance");
+
 constexpr qreal kNoValue = std::numeric_limits<qreal>::quiet_NaN();
 
 // JSON null and missing both mean "not measured"
@@ -20,7 +23,8 @@ auto numberOr(const QJsonValue& value, const qreal fallback) -> qreal {
 
 } // namespace
 
-CameraSession::CameraSession(QObject* parent) : QObject(parent), m_distance(kNoValue), m_certainty(kNoValue) {}
+CameraSession::CameraSession(QObject* parent)
+    : QObject(parent), m_distance(kNoValue), m_certainty(kNoValue), m_metric(kDefaultMetric) {}
 
 // m_request is a child; deleting it closes the connection, which the daemon takes as a cancel.
 CameraSession::~CameraSession() = default;
@@ -96,6 +100,7 @@ void CameraSession::onFrame(const QJsonObject& report, const QImage& preview) {
     m_frameState = report.value(QStringLiteral("state")).toString();
     m_distance = numberOr(report.value(QStringLiteral("distance")), kNoValue);
     m_certainty = numberOr(report.value(QStringLiteral("certainty")), m_certainty);
+    m_metric = report.value(QStringLiteral("metric")).toString(m_metric);
     m_darkness = numberOr(report.value(QStringLiteral("darkness")), 0);
     m_darkThreshold = numberOr(report.value(QStringLiteral("dark_threshold")), m_darkThreshold);
     m_faces.clear();
@@ -130,6 +135,7 @@ void CameraSession::resetFrame() {
     m_faces.clear();
     m_distance = kNoValue;
     m_certainty = kNoValue;
+    m_metric = kDefaultMetric;
     m_darkness = 0;
     m_darkThreshold = 0;
     m_frameCount = 0;

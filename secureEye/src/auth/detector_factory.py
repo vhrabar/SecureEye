@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import syslog
 import threading
 from dataclasses import dataclass
 from typing import Any
@@ -13,15 +15,58 @@ class DetectorFactoryError(RuntimeError):
     """Raised when a pipeline backend cannot be initialized."""
 
 
+#: Accepted values for ``[core] pipeline``.
+PIPELINES = ("legacy", "onnx")
+
+#: ``[core]`` keys that only the legacy pipeline reads.
+LEGACY_ONLY_KEYS = ("detector_backend", "use_cnn")
+
 # cache built pipelines
 _pipeline_cache: dict[tuple, PipelineBundle] = {}
 _pipeline_cache_lock = threading.Lock()
 
 
+def selected_pipeline(config) -> str:
+    """
+    Return the ``[core] pipeline`` value of ``config``.
+
+    :param config: the config to read
+    :return: one of :data:`PIPELINES`; ``legacy`` when the key is missing
+    :raises DetectorFactoryError: if the value is not a known pipeline
+    """
+    pipeline = config.get("core", "pipeline", fallback="legacy").strip().lower()
+    if pipeline not in PIPELINES:
+        raise DetectorFactoryError(
+            f"Unsupported pipeline: {pipeline!r} (expected one of: {', '.join(PIPELINES)})"
+        )
+    return pipeline
+
+
+def _onnx_settings(config) -> tuple[str, float, float]:
+    """
+    Return the ``[recognition]`` settings the onnx bundle is built from.
+
+    :return: ``(model_id, detector_score_threshold, detector_nms_threshold)``
+    """
+    from .onnx.yunet import DEFAULT_NMS_THRESHOLD, DEFAULT_SCORE_THRESHOLD
+    from .template_store import active_model_id
+
+    return (
+        active_model_id(config),
+        config.getfloat(
+            "recognition", "detector_score_threshold", fallback=DEFAULT_SCORE_THRESHOLD
+        ),
+        config.getfloat("recognition", "detector_nms_threshold", fallback=DEFAULT_NMS_THRESHOLD),
+    )
+
+
 def _cache_key(config) -> tuple:
+    pipeline = selected_pipeline(config)
+    if pipeline == "onnx":
+        return (pipeline, *_onnx_settings(config))
     backend = config.get("core", "detector_backend", fallback="dlib").strip().lower()
     use_cnn = config.getboolean("core", "use_cnn", fallback=False)
-    return (backend, use_cnn)
+    return (pipeline, backend, use_cnn)
 
 
 @dataclass
@@ -30,7 +75,8 @@ class PipelineBundle:
     The stages one auth session runs, all behind the pipeline interfaces.
 
     ``legacy_face_detector`` / ``legacy_pose_predictor`` are the raw dlib
-    handles rubberstamps still needs; ``None`` on other backends.
+    handles the ``nod`` rubberstamp prefers when present; ``None`` on other
+    backends, where it tracks ``detector``'s landmarks instead.
     """
 
     backend: str
@@ -64,10 +110,19 @@ def create_pipeline(config) -> PipelineBundle:
 def _build_pipeline(config) -> PipelineBundle:
     """Create a pipeline from config.
 
-    Supported values for [core] detector_backend:
-    - dlib (default)
-    - mediapipe
+    ``[core] pipeline`` picks the pipeline:
+    - legacy (default): ``[core] detector_backend`` picks dlib (default) or mediapipe
+    - onnx: YuNet + SFace, from the bundled ONNX models
     """
+    if selected_pipeline(config) == "onnx":
+        ignored = [key for key in LEGACY_ONLY_KEYS if config.has_option("core", key)]
+        if ignored:
+            syslog.syslog(
+                syslog.LOG_DEBUG,
+                f"secureEye: pipeline = onnx ignores {', '.join(ignored)} in [core]",
+            )
+        return _build_onnx_pipeline(config)
+
     backend = config.get("core", "detector_backend", fallback="dlib").strip().lower()
 
     if backend == "dlib":
@@ -106,3 +161,38 @@ def _build_pipeline(config) -> PipelineBundle:
         )
 
     raise DetectorFactoryError(f"Unsupported detector backend: {backend}")
+
+
+def _build_onnx_pipeline(config) -> PipelineBundle:
+    """
+    Build the YuNet + SFace bundle and warm the detector up.
+
+    :raises DetectorFactoryError: if a model file is missing or cannot be loaded
+    """
+    import cv2
+
+    import paths_factory
+
+    from .onnx.sface import SFaceRecognizer
+    from .onnx.yunet import YuNetDetector
+
+    yunet_path = paths_factory.yunet_model_path()
+    sface_path = paths_factory.sface_model_path()
+    missing = [path for path in (yunet_path, sface_path) if not os.path.isfile(path)]
+    if missing:
+        raise DetectorFactoryError(
+            f"ONNX model files are missing: {', '.join(missing)}. "
+            "Run 'sudo secureEye fetch-models', or set pipeline = legacy in [core]"
+        )
+
+    model_id, score_threshold, nms_threshold = _onnx_settings(config)
+    try:
+        detector = YuNetDetector(
+            yunet_path, score_threshold=score_threshold, nms_threshold=nms_threshold
+        )
+        recognizer = SFaceRecognizer(sface_path, model_id=model_id)
+        detector.warmup()
+    except cv2.error as exc:
+        raise DetectorFactoryError(f"Could not load the ONNX models: {exc}") from exc
+
+    return PipelineBundle(backend="onnx", detector=detector, recognizer=recognizer)

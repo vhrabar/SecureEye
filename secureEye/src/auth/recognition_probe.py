@@ -13,7 +13,7 @@ from . import template_store
 from .capture import FrameObserver, FrameReport, FrameState, FrameStream, normalized_boxes
 from .detector_factory import PipelineBundle
 from .interfaces import Face
-from .pipeline import Pipeline
+from .pipeline import Pipeline, Scoring
 from .template_store import TemplateSpaceMismatch, TemplateStoreError
 
 # How long a probe runs unless it is cancelled first
@@ -32,14 +32,17 @@ class ProbeOutcome:
     result: ProbeResult
     frames: int = 0
     matched_frames: int = 0
-    # closest distance seen, on the config.ini certainty scale
+    # closest score seen, on the scale of the config key that sets the threshold
     best_distance: float | None = None
+    # "distance" (lower is closer) or "similarity" (higher is closer)
+    metric: str = "distance"
 
 
 class RecognitionProbe:
     """
-    Report the match distance of every frame for a while, so a user can see how well their
-    templates work and tune ``certainty``. Unlike :class:`AuthSession` it never stops at a
+    Report the match score of every frame for a while, so a user can see how well their
+    templates work and tune ``[video] certainty`` or, for similarity recognizers,
+    ``[recognition] threshold``. Unlike :class:`AuthSession` it never stops at a
     match and has no side effects: no snapshots, rubberstamps or login result.
     """
 
@@ -90,9 +93,9 @@ class RecognitionProbe:
         except TemplateStoreError:
             return ProbeOutcome(ProbeResult.NO_MODELS)
 
-        certainty = self.config.getfloat("video", "certainty", fallback=3.5) / 10
+        scoring = Scoring.from_config(self.config, self.bundle.recognizer)
         try:
-            pipeline = Pipeline(self.bundle, templates, certainty)
+            pipeline = Pipeline(self.bundle, templates, scoring.threshold)
         except ValueError:
             return ProbeOutcome(ProbeResult.MODEL_MISMATCH)
 
@@ -132,11 +135,7 @@ class RecognitionProbe:
                 for face in faces:
                     result = pipeline.match(captured.frame, face)
                     if result.row >= 0:
-                        frame_best = (
-                            result.distance
-                            if frame_best is None
-                            else min(frame_best, result.distance)
-                        )
+                        frame_best = scoring.better(frame_best, result.distance)
                     accepted = accepted or result.accepted
 
                 if accepted:
@@ -147,16 +146,17 @@ class RecognitionProbe:
                 else:
                     state = FrameState.MULTIPLE if len(faces) > 1 else FrameState.FACE
                 if frame_best is not None:
-                    best = frame_best if best is None else min(best, frame_best)
+                    best = scoring.better(best, frame_best)
 
-                self._report(captured, state, started, faces, frame_best, certainty)
+                self._report(captured, state, started, faces, frame_best, scoring)
 
             result = ProbeResult.CANCELLED if self._cancel_event.is_set() else ProbeResult.COMPLETED
             return ProbeOutcome(
                 result,
                 frames=frames,
                 matched_frames=matched_frames,
-                best_distance=None if best is None else best * 10,
+                best_distance=scoring.report(best),
+                metric=scoring.metric,
             )
         finally:
             with self._state_lock:
@@ -170,7 +170,7 @@ class RecognitionProbe:
         started: float,
         faces: list[Face] | None = None,
         distance: float | None = None,
-        certainty: float | None = None,
+        scoring: Scoring | None = None,
     ) -> None:
         if self.on_frame is None:
             return
@@ -181,9 +181,10 @@ class RecognitionProbe:
             darkness=captured.darkness,
             dark_threshold=self.config.getfloat("video", "dark_threshold", fallback=60.0),
             faces=normalized_boxes(faces or [], captured.frame),
-            # Pipeline works on certainty / 10; report on the config.ini scale
-            distance=None if distance is None else distance * 10,
-            certainty=None if certainty is None else certainty * 10,
+            # Report on the scale of the config key that sets the threshold
+            distance=None if scoring is None else scoring.report(distance),
+            certainty=None if scoring is None else scoring.reported_threshold,
+            metric="distance" if scoring is None else scoring.metric,
         )
         try:
             self.on_frame(report, captured.frame)

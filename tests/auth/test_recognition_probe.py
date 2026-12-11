@@ -146,3 +146,24 @@ def test_failing_observer_cancels_the_probe(models_dir):
     assert outcome.result is ProbeResult.CANCELLED
     assert outcome.frames == 1
     assert capture.releases == 1
+
+
+def test_probe_reports_the_highest_similarity(models_dir):
+    from .test_capture import SimilarityRecognizer
+
+    reports = []
+    probe, _capture = _probe(
+        frames=[BRIGHT],
+        faces=[[NEAR], [FAR]],
+        on_frame=lambda report, _frame: reports.append(report),
+        recognizer=SimilarityRecognizer(),
+    )
+
+    outcome = probe.run("alice")
+
+    assert outcome.metric == "similarity"
+    # NEAR scores 0.9 and FAR 0: the best is the highest, not the lowest
+    assert outcome.best_distance == pytest.approx(0.9)
+    assert reports[0].state is FrameState.MATCH
+    assert reports[0].certainty == pytest.approx(0.363)
+    assert {r.metric for r in reports} == {"similarity"}

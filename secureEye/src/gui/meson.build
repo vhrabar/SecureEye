@@ -44,7 +44,7 @@ qml_module = qt6.qml_module(
         'src/system/CameraDevice.hpp',
         'src/system/CameraSession.hpp',
         'src/system/DaemonController.hpp',
-        'src/system/DlibModels.hpp',
+        'src/system/RecognitionModels.hpp',
         'src/system/ModelStore.hpp',
         'src/system/PamStatus.hpp',
         'src/system/PreviewImage.hpp',
@@ -75,7 +75,7 @@ gui_sources = [
     'src/system/CameraDevice.cpp',
     'src/system/CameraSession.cpp',
     'src/system/DaemonController.cpp',
-    'src/system/DlibModels.cpp',
+    'src/system/RecognitionModels.cpp',
     'src/system/GuiBackend.cpp',
     'src/system/ModelStore.cpp',
     'src/system/PamStatus.cpp',
@@ -95,6 +95,7 @@ executable(
         '-DSECUREEYE_CONFIG_PATH="' + config_path + '"',
         '-DSECUREEYE_CLI_PATH="' + join_paths(get_option('prefix'), get_option('bindir'), 'secureEye') + '"',
         '-DSECUREEYE_DLIB_DATA_DIR="' + dlibdatadir + '"',
+        '-DSECUREEYE_ONNX_MODELS_DIR="' + (datadir / 'onnx-models') + '"',
         '-DSECUREEYE_VERSION="' + meson.project_version() + '"',
     ],
     install : true,
@@ -156,6 +157,36 @@ if qt6_test_dep.found()
         install : false,
     )
     test('configstore', test_configstore, env : ['QT_QPA_PLATFORM=offscreen'])
+
+    test_recognitionmodels_moc = qt6.preprocess(
+        moc_headers : [
+            'src/core/ConfigStore.hpp',
+            'src/system/GuiBackend.hpp',
+            'src/system/RecognitionModels.hpp',
+        ],
+        moc_sources : ['tests/test_recognitionmodels.cpp'],
+        include_directories : gui_inc,
+        dependencies : qt6_test_dep,
+    )
+    test_recognitionmodels = executable(
+        'test_recognitionmodels',
+        'tests/test_recognitionmodels.cpp',
+        'src/core/ConfigStore.cpp',
+        'src/core/IniDocument.cpp',
+        'src/system/GuiBackend.cpp',
+        'src/system/RecognitionModels.cpp',
+        test_recognitionmodels_moc,
+        include_directories : gui_inc,
+        dependencies : qt6_test_dep,
+        cpp_args : [
+            '-DSECUREEYE_CONFIG_PATH="' + config_path + '"',
+            '-DSECUREEYE_CLI_PATH="' + join_paths(get_option('prefix'), get_option('bindir'), 'secureEye') + '"',
+            '-DSECUREEYE_DLIB_DATA_DIR="' + dlibdatadir + '"',
+            '-DSECUREEYE_ONNX_MODELS_DIR="' + (datadir / 'onnx-models') + '"',
+        ],
+        install : false,
+    )
+    test('recognitionmodels', test_recognitionmodels, env : ['QT_QPA_PLATFORM=offscreen'])
 
     test_authdrequest_moc = qt6.preprocess(
         moc_headers : ['src/system/AuthdRequest.hpp'],

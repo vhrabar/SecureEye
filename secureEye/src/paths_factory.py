@@ -3,7 +3,14 @@ from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path, PurePath
 from types import SimpleNamespace
 
-_PATH_NAMES = ("config_dir", "dlib_data_dir", "user_models_dir", "log_path", "data_dir")
+_PATH_NAMES = (
+    "config_dir",
+    "dlib_data_dir",
+    "user_models_dir",
+    "log_path",
+    "data_dir",
+    "onnx_models_dir",
+)
 
 # Development escape hatch: point the runtime at a sandbox instead of the
 _ENV_OVERRIDES = {
@@ -12,6 +19,7 @@ _ENV_OVERRIDES = {
     "user_models_dir": "SECUREEYE_MODELS_DIR",
     "log_path": "SECUREEYE_LOG_PATH",
     "data_dir": "SECUREEYE_DATA_DIR",
+    "onnx_models_dir": "SECUREEYE_ONNX_MODELS_DIR",
 }
 
 
@@ -38,6 +46,7 @@ def _default_paths():
         user_models_dir=src_dir / "models",
         log_path=src_dir,
         data_dir=src_dir,
+        onnx_models_dir=src_dir / "onnx-models",
     )
 
 
@@ -73,6 +82,25 @@ def mmod_human_face_detector_path() -> str:
 
 def dlib_face_recognition_resnet_model_v1_path() -> str:
     return str(paths.dlib_data_dir / models[2])
+
+
+#: Bundled ONNX models, in the order the onnx pipeline loads them.
+onnx_models = [
+    "face_detection_yunet_2023mar.onnx",
+    "face_recognition_sface_2021dec.onnx",
+]
+
+
+def onnx_models_dir_path() -> str:
+    return str(paths.onnx_models_dir)
+
+
+def yunet_model_path() -> str:
+    return str(paths.onnx_models_dir / onnx_models[0])
+
+
+def sface_model_path() -> str:
+    return str(paths.onnx_models_dir / onnx_models[1])
 
 
 def user_model_path(user: str) -> str:

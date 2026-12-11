@@ -59,7 +59,7 @@ Kirigami.ScrollablePage {
 
     title: "Dashboard"
 
-    onVisibleChanged: if (visible) DlibModels.refresh()
+    onVisibleChanged: if (visible) RecognitionModels.refresh()
 
     CameraDevice {
         id: camera
@@ -100,7 +100,7 @@ Kirigami.ScrollablePage {
             page.showError(message);
         }
 
-        target: DlibModels
+        target: RecognitionModels
     }
 
     ColumnLayout {
@@ -290,13 +290,19 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     opacity: 0.6
                     text: {
-                        if (!DlibModels.required) {
-                            return "The dlib data files are only needed when core.detector_backend is dlib.";
+                        if (RecognitionModels.onnxRequired) {
+                            if (RecognitionModels.onnxPresent) {
+                                return "The ONNX models are installed in %1.".arg(RecognitionModels.onnxDirectory);
+                            }
+                            return "The ONNX pipeline is selected, but its models are missing. Face login does not work until they are downloaded (about 39 MB).";
                         }
-                        if (DlibModels.present) {
-                            return "The dlib data files are installed in %1.".arg(DlibModels.directory);
+                        if (RecognitionModels.dlibRequired) {
+                            if (RecognitionModels.dlibPresent) {
+                                return "The dlib data files are installed in %1.".arg(RecognitionModels.dlibDirectory);
+                            }
+                            return "The dlib backend is selected, but its data files are missing. Face login does not work until they are downloaded (about 28 MB).";
                         }
-                        return "The dlib backend is selected, but its data files are missing. Face login does not work until they are downloaded (about 28 MB).";
+                        return "Nothing to download: the dlib data files and the ONNX models are only needed when core.detector_backend is dlib or core.pipeline is onnx.";
                     }
                     wrapMode: Text.WordWrap
                 }
@@ -304,16 +310,16 @@ Kirigami.ScrollablePage {
                     spacing: Kirigami.Units.smallSpacing
 
                     Controls.Button {
-                        enabled: DlibModels.canFetch
+                        enabled: RecognitionModels.canFetch
                         icon.name: "download"
-                        text: DlibModels.busy ? "Downloading…" : "Download dlib data files"
+                        text: RecognitionModels.busy ? "Downloading…" : "Download recognition models"
 
-                        onClicked: DlibModels.fetch()
+                        onClicked: RecognitionModels.fetch()
                     }
                     Controls.BusyIndicator {
                         Layout.preferredHeight: Kirigami.Units.iconSizes.medium
                         Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                        running: DlibModels.busy
+                        running: RecognitionModels.busy
                         visible: running
                     }
                 }

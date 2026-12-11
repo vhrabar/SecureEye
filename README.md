@@ -32,8 +32,9 @@ code runs inside the process that is authenticating you.
 
 * Face login for any PAM service, falling back to your password when recognition fails or times out
 * mediapipe (default; x86_64 and aarch64, x86_64 only on Arch) or dlib recognition backend, chosen in the config
+* Experimental opt-in ONNX pipeline (YuNet + SFace through OpenCV)
 * `secureEye` CLI to enroll, list and remove face models and to test the camera
-* Desktop app to enroll with a live preview, run a recognition test against the `certainty` threshold and edit the
+* Desktop app to enroll with a live preview, run a recognition test against the match threshold and edit the
   configuration
 * Native packages for Ubuntu, Fedora/RHEL and Arch; the daemon runs on the system Python, with no bundled virtualenv
 
@@ -116,8 +117,9 @@ To use it everywhere (login, lock screen, polkit), see
 - the Dashboard shows whether face login is on, whether the daemon is running and whether the configured camera is
   found
 - Face models → Enroll captures a model with a live camera preview; closing the dialog turns the camera off right away
-- Run recognition test shows, frame by frame, how close you come to the `certainty` threshold; use it to tune
-  `certainty` or to see whether you need another model, e.g. one with glasses
+- Run recognition test shows, frame by frame, how close you come to the match threshold (`certainty`, or
+  `threshold` under the ONNX pipeline); use it to tune that threshold or to see whether you need another model, e.g.
+  one with glasses
 - Configuration edits `/etc/secureEye/config.ini`; saving asks for your password through polkit
 
 The app talks to `secureeye-authd`, which owns the camera and the face models, so the daemon has to be running. You
@@ -137,19 +139,20 @@ options.
 secureEye [-U user] [-y] command [argument]
 ```
 
-| Command     | Description                                                              |
-|-------------|--------------------------------------------------------------------------|
-| `add`       | Add a new face model for a user                                          |
-| `clear`     | Remove all face models for a user                                        |
-| `config`    | Open the config file in your default editor                              |
-| `disable`   | Disable or enable SecureEye                                              |
-| `list`      | List all saved face models for a user                                    |
-| `re-enroll` | Recapture a user's face models under the currently configured recognizer |
-| `remove`    | Remove a specific model for a user                                       |
-| `set`       | Set a config option (`secureEye set certainty 3`)                        |
-| `snapshot`  | Take a snapshot of your camera input                                     |
-| `test`      | Test the camera and recognition methods                                  |
-| `version`   | Print the current version number                                         |
+| Command        | Description                                                              |
+|----------------|--------------------------------------------------------------------------|
+| `add`          | Add a new face model for a user                                          |
+| `clear`        | Remove all face models for a user                                        |
+| `config`       | Open the config file in your default editor                              |
+| `disable`      | Disable or enable SecureEye                                              |
+| `fetch-models` | Download the dlib data files and the ONNX models that are missing        |
+| `list`         | List all saved face models for a user                                    |
+| `re-enroll`    | Recapture a user's face models under the currently configured recognizer |
+| `remove`       | Remove a specific model for a user                                       |
+| `set`          | Set a config option (`secureEye set certainty 3`)                        |
+| `snapshot`     | Take a snapshot of your camera input                                     |
+| `test`         | Test the camera and recognition methods                                  |
+| `version`      | Print the current version number                                         |
 
 ## Development
 

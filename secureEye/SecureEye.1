@@ -1,12 +1,12 @@
 .\" Please adjust this date whenever revising the manpage.
-.TH SecureEye 1 "April 7, 2025" "SecureEye help" "User Commands"
+.TH SecureEye 1 "December 11, 2026" "SecureEye help" "User Commands"
 .SH NAME
 secureEye \- Windows Hello style authentication for Linux
 .SH DESCRIPTION
 SecureEye IR face recognition implements a PAM module to use your face as a authentication method.
 .SS "Usage:"
 .IP
-secureEye [\-U USER] [\-y] [\-h] command [argument]
+secureEye [\-U USER] [\-\-plain] [\-\-json] [\-y] [\-h] command [argument]
 .SS "Commands:"
 .TP
 add
@@ -16,35 +16,84 @@ clear
 Remove all face models for an user.
 .TP
 config
-Open the config file in gedit.
+Open the config file in your default editor.
 .TP
 disable
 Disable or enable secureEye.
 .TP
 fetch\-models
-Download the data files the dlib backend needs.
+Download the dlib data files and the ONNX models that are missing.
+Each download is checked against a pinned SHA-256 checksum.
 .TP
 list
 List all saved face models for an user.
 .TP
+re\-enroll
+Capture a new face model for an user under the configured recognizer, replacing that recognizer's
+models. Models made by other recognizers are kept. Run it after changing \fBpipeline\fR.
+.TP
 remove
 Remove a specific model for an user.
 .TP
-clear
-Remove all face models for an user.
+set
+Set a config option, e.g. \fBsecureEye set certainty 3\fR.
+.TP
+snapshot
+Take a snapshot of your camera input.
 .TP
 test
 Test the camera and recognition methods.
+.TP
+version
+Print the current version number.
 .SS "Optional arguments:"
 .TP
 \fB\-U\fR USER, \fB\-\-user\fR USER
 Set the user account to use.
+.TP
+\fB\-\-plain\fR
+Print machine-friendly output.
+.TP
+\fB\-\-json\fR
+Print a single JSON object and never ask questions (implies \fB\-y\fR).
 .TP
 \fB\-y\fR
 Skip all questions.
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Show this help message and exit.
-.PP
+.SH CONFIGURATION
+The configuration is read from \fI/etc/secureEye/config.ini\fR. Edit it with \fBsecureEye config\fR or
+\fBsecureEye set\fR. The keys that pick and tune the recognizer:
+.TP
+\fB[core] pipeline\fR
+\fBlegacy\fR (default) uses the backend in \fBdetector_backend\fR, dlib or mediapipe.
+\fBonnx\fR uses YuNet to detect faces and SFace to recognize them, through OpenCV. The onnx pipeline is
+experimental and needs the models from \fBsecureEye fetch\-models\fR. Face models are tied to the recognizer that
+made them, so run \fBsecureEye re\-enroll\fR after switching. Switching back keeps and uses the old models.
+.TP
+\fB[video] certainty\fR
+Match threshold of the legacy pipeline, a distance: lower is stricter. Default 3.5.
+.TP
+\fB[recognition] threshold\fR
+Match threshold of the onnx pipeline: the smallest cosine similarity, from 0 to 1, that counts as a match.
+Higher is stricter. Default 0.363, OpenCV's suggested value for SFace, not yet tuned.
+.TP
+\fB[recognition] model_id\fR
+Embedding space of the onnx recognizer, default \fBsface\-2021dec\fR. New face models are saved with this ID, and only
+face models with the same ID are used to log in.
+.SH FILES
+.TP
+\fI/etc/secureEye/config.ini\fR
+The configuration.
+.TP
+\fI/etc/secureEye/models/USER.dat\fR
+The face models of USER, from every recognizer.
+.TP
+\fI/var/lib/secureeye/dlib\-data\fR
+The dlib data files, downloaded by \fBsecureEye fetch\-models\fR.
+.TP
+\fI/usr/share/secureEye/onnx\-models\fR
+The YuNet and SFace models, downloaded by \fBsecureEye fetch\-models\fR.
 .SH AUTHOR
 SecureEye was written by Vedran Hrabar based on Howdy by boltgolt, for more information visit https://github.com/vhrabar/secureEye
