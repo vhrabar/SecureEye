@@ -51,8 +51,11 @@ class FrameReport:
     What a session saw in one frame, for live feedback in the GUI.
 
     ``faces`` are ``(x, y, width, height)`` boxes normalised to 0..1 of the reported frame, so
-    they can be drawn over a preview of any size. ``distance`` and ``certainty`` use the
-    ``[video] certainty`` scale from config.ini (lower is a closer match).
+    they can be drawn over a preview of any size. ``distance`` is the closest score in the
+    frame and ``certainty`` the match threshold, both on the scale of the config key that
+    sets the threshold. ``metric`` says which way is closer: ``"distance"`` uses
+    ``[video] certainty`` (lower is closer), ``"similarity"`` uses ``[recognition] threshold``
+    (higher is closer).
     """
 
     index: int
@@ -63,6 +66,7 @@ class FrameReport:
     faces: tuple[tuple[float, float, float, float], ...] = ()
     distance: float | None = None
     certainty: float | None = None
+    metric: str = "distance"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +78,7 @@ class FrameReport:
             "faces": [[round(v, 4) for v in box] for box in self.faces],
             "distance": None if self.distance is None else round(self.distance, 3),
             "certainty": self.certainty,
+            "metric": self.metric,
         }
 
 

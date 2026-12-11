@@ -12,9 +12,69 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .detector_factory import PipelineBundle
-from .interfaces import Face, Frame, LivenessResult, Metric
+from .interfaces import Face, Frame, LivenessResult, Metric, Recognizer
 from .matching import best_match, is_match
 from .template_store import Template, TemplateSet
+
+
+#: ``[video] certainty`` fallback, on the config.ini scale (ten times the distance).
+DEFAULT_CERTAINTY = 3.5
+
+#: ``[recognition] threshold`` fallback: OpenCV's suggested cosine similarity for SFace.
+DEFAULT_SIMILARITY_THRESHOLD = 0.363
+
+
+@dataclass(frozen=True)
+class Scoring:
+    """
+    The match threshold for a recognizer, and how its scores are reported.
+
+    Distance recognizers (dlib, MediaPipe) use ``[video] certainty``, which
+    config.ini stores at ten times the pipeline's distance; lower is closer.
+    Similarity recognizers (SFace) use ``[recognition] threshold`` as is;
+    higher is closer. Reported scores use the same scale as the config key.
+    """
+
+    metric: Metric
+    #: Threshold in the pipeline's own units, as :class:`Pipeline` takes it.
+    threshold: float
+    #: Factor from pipeline units to the config.ini scale.
+    scale: float
+
+    @classmethod
+    def from_config(cls, config, recognizer: Recognizer) -> Scoring:
+        """
+        :param config: the parsed config.ini
+        :param recognizer: the recognizer whose scores are matched
+        """
+        if recognizer.metric == "similarity":
+            threshold = config.getfloat(
+                "recognition", "threshold", fallback=DEFAULT_SIMILARITY_THRESHOLD
+            )
+            return cls("similarity", threshold, 1.0)
+        certainty = config.getfloat("video", "certainty", fallback=DEFAULT_CERTAINTY)
+        return cls("distance", certainty / 10, 10.0)
+
+    def better(self, best: float | None, score: float) -> float:
+        """
+        Return the closer of ``best`` and ``score``; ``best`` may be None.
+        """
+        if best is None:
+            return score
+        return min(best, score) if self.metric == "distance" else max(best, score)
+
+    def report(self, score: float | None) -> float | None:
+        """
+        Return ``score`` on the config.ini scale, or None.
+        """
+        return None if score is None else score * self.scale
+
+    @property
+    def reported_threshold(self) -> float:
+        """
+        The threshold as config.ini states it.
+        """
+        return self.threshold * self.scale
 
 
 @dataclass(frozen=True)

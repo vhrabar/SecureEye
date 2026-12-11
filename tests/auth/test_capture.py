@@ -94,6 +94,14 @@ class FixedRecognizer(Recognizer):
         return Embedding(np.asarray(VECTORS[face.bbox], np.float32), SPACE, 2)
 
 
+class SimilarityRecognizer(FixedRecognizer):
+    """Like FixedRecognizer, but matched by dot product: NEAR scores 0.9, FAR 0."""
+
+    @property
+    def metric(self):
+        return "similarity"
+
+
 def _config(dark_threshold=60, timeout=4):
     config = configparser.ConfigParser()
     config.read_string(
@@ -197,6 +205,7 @@ def test_report_to_dict_is_json_ready():
         "faces": [[0.1, 0.2, 0.3, 0.4]],
         "distance": 4.123,
         "certainty": 3.5,
+        "metric": "distance",
     }
 
 
@@ -230,14 +239,16 @@ def session_env(tmp_path, monkeypatch):
         encoding="utf-8",
     )
 
-    def run(frames, faces, on_frame=None, dark_threshold=60, timeout=4):
+    def run(frames, faces, on_frame=None, dark_threshold=60, timeout=4, recognizer=None):
         config_path = tmp_path / "config.ini"
         with config_path.open("w", encoding="utf-8") as handle:
             _config(dark_threshold, timeout).write(handle)
 
         capture = FakeCapture(frames)
         bundle = PipelineBundle(
-            backend="fake", detector=ScriptedDetector(faces), recognizer=FixedRecognizer()
+            backend="fake",
+            detector=ScriptedDetector(faces),
+            recognizer=recognizer or FixedRecognizer(),
         )
         monkeypatch.setattr(session_module, "create_pipeline", lambda _config: bundle)
         monkeypatch.setattr(
@@ -352,3 +363,49 @@ def test_darkness_percent_returns_plain_floats():
     assert isinstance(darkness, float) and isinstance(total, float)
     assert darkness == pytest.approx(50.0)
     assert total == 100.0
+
+
+def test_session_reports_similarity_on_the_recognition_threshold_scale(session_env):
+    reports = []
+
+    code, _capture = session_env(
+        frames=[BRIGHT, BRIGHT],
+        faces=[[FAR], [NEAR]],
+        on_frame=lambda report, _frame: reports.append(report),
+        recognizer=SimilarityRecognizer(),
+    )
+
+    assert code == int(ExitCode.SUCCESS)
+    unmatched, match = reports
+    assert unmatched.state is FrameState.FACE
+    assert unmatched.distance == pytest.approx(0.0)
+    assert match.state is FrameState.MATCH
+    # [recognition] threshold is not set in _config, so the 0.363 default applies, unscaled
+    assert match.distance == pytest.approx(0.9)
+    assert match.certainty == pytest.approx(0.363)
+    assert match.metric == "similarity"
+    assert match.to_dict()["metric"] == "similarity"
+
+
+def test_session_reports_distance_metric_for_legacy_recognizers(session_env):
+    reports = []
+
+    session_env(
+        frames=[BRIGHT],
+        faces=[[NEAR]],
+        on_frame=lambda report, _frame: reports.append(report),
+    )
+
+    assert reports[0].metric == "distance"
+
+
+def test_snapshot_line_names_the_score_of_the_active_metric():
+    from auth.pipeline import Scoring
+    from auth.session import _best_score_line
+
+    distance = Scoring("distance", 0.35, 10.0)
+    similarity = Scoring("similarity", 0.363, 1.0)
+
+    assert _best_score_line(distance, 0.21) == "Best certainty value: 2.1"
+    assert _best_score_line(similarity, 0.8123) == "Best cosine similarity: 0.812"
+    assert _best_score_line(similarity, None) == "Best cosine similarity: -"

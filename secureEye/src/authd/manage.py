@@ -216,6 +216,7 @@ def _session_result(outcome: EnrollOutcome | ProbeOutcome) -> tuple[str, dict]:
             "best_distance": None
             if outcome.best_distance is None
             else round(outcome.best_distance, 3),
+            "metric": outcome.metric,
         }
     data: dict[str, Any] = {
         "valid_frames": outcome.valid_frames,

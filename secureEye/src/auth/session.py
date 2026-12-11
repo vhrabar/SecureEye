@@ -16,7 +16,7 @@ from . import template_store
 from .capture import FrameObserver, FrameReport, FrameState, FrameStream, normalized_boxes
 from .detector_factory import create_pipeline, DetectorFactoryError
 from .errors import ExitCode
-from .pipeline import FaceMatch, Pipeline
+from .pipeline import FaceMatch, Pipeline, Scoring
 from .template_store import TemplateSet, TemplateSpaceMismatch, TemplateStoreError
 from .interfaces import Face, Frame
 from .types import RuntimeStats
@@ -86,7 +86,6 @@ class AuthSession:
         save_successful = config.getboolean("snapshots", "save_successful", fallback=False)
         end_report = config.getboolean("debug", "end_report", fallback=False)
         timeout = config.getint("video", "timeout", fallback=4)
-        video_certainty = config.getfloat("video", "certainty", fallback=3.5) / 10
 
         self._send_ui("M", _("Starting up..."))
         self.timings["in"] = time.time() - self.timings["st"]
@@ -96,8 +95,9 @@ class AuthSession:
             print(detector_error)
             return 1
 
+        scoring = Scoring.from_config(config, detector_bundle.recognizer)
         try:
-            pipeline = Pipeline(detector_bundle, templates, video_certainty)
+            pipeline = Pipeline(detector_bundle, templates, scoring.threshold)
         except ValueError as exc:
             print(str(exc))
             return int(ExitCode.TEMPLATE_MODEL_MISMATCH)
@@ -131,7 +131,7 @@ class AuthSession:
 
                 if time.time() - self.timings["fr"] > timeout:
                     if save_failed:
-                        self._make_snapshot(_("FAILED"), snapframes, stats)
+                        self._make_snapshot(_("FAILED"), snapframes, stats, scoring)
 
                     if stats.dark_tries == stats.valid_frames:
                         print(_("All frames were too dark, please check dark_threshold in config"))
@@ -169,8 +169,8 @@ class AuthSession:
                 for face in faces:
                     result = pipeline.match(frame, face)
                     if result.row >= 0:
-                        stats.lowest_certainty = min(stats.lowest_certainty, result.distance)
-                        best = result.distance if best is None else min(best, result.distance)
+                        stats.best_score = scoring.better(stats.best_score, result.distance)
+                        best = scoring.better(best, result.distance)
                     if result.accepted:
                         accepted = result
                         break
@@ -183,7 +183,7 @@ class AuthSession:
                     frame,
                     faces=faces,
                     distance=best,
-                    certainty=video_certainty,
+                    scoring=scoring,
                 )
 
                 if accepted is not None:
@@ -195,6 +195,7 @@ class AuthSession:
                             templates,
                             accepted.row,
                             accepted.distance,
+                            scoring,
                             stats,
                             video_capture,
                             frame,
@@ -202,7 +203,7 @@ class AuthSession:
                         )
 
                     if save_successful:
-                        self._make_snapshot(_("SUCCESSFUL"), snapframes, stats)
+                        self._make_snapshot(_("SUCCESSFUL"), snapframes, stats, scoring)
 
                     stamp_code = self._run_rubberstamps_if_enabled(
                         config, detector_bundle, video_capture, stream.clahe
@@ -240,7 +241,7 @@ class AuthSession:
         frame: Frame,
         faces: list[Face] | None = None,
         distance: float | None = None,
-        certainty: float | None = None,
+        scoring: Scoring | None = None,
     ) -> None:
         if self.on_frame is None:
             return
@@ -251,9 +252,10 @@ class AuthSession:
             darkness=darkness,
             dark_threshold=stream.dark_threshold,
             faces=normalized_boxes(faces or [], frame),
-            # Pipeline works on certainty / 10; report on the config.ini scale
-            distance=None if distance is None else distance * 10,
-            certainty=None if certainty is None else certainty * 10,
+            # Report on the scale of the config key that sets the threshold
+            distance=None if scoring is None else scoring.report(distance),
+            certainty=None if scoring is None else scoring.reported_threshold,
+            metric="distance" if scoring is None else scoring.metric,
         )
         try:
             self.on_frame(report, frame)
@@ -323,7 +325,9 @@ class AuthSession:
             return int(exc.code) if isinstance(exc.code, int) else int(ExitCode.RUBBERSTAMP)
         return None
 
-    def _make_snapshot(self, state: str, snapframes: list[Any], stats: RuntimeStats) -> None:
+    def _make_snapshot(
+        self, state: str, snapframes: list[Any], stats: RuntimeStats, scoring: Scoring
+    ) -> None:
         snapshot.generate(
             snapframes,
             [
@@ -336,7 +340,7 @@ class AuthSession:
                 + str(round(stats.frames / (time.time() - self.timings["fr"]), 2))
                 + "FPS)",
                 _("Hostname: ") + os.uname().nodename,
-                _("Best certainty value: ") + str(round(stats.lowest_certainty * 10, 1)),
+                _best_score_line(scoring, stats.best_score),
             ],
         )
 
@@ -351,7 +355,15 @@ class AuthSession:
             self.ui.send(kind, message)
 
     def _print_end_report(
-        self, templates: TemplateSet, match_index, match, stats, video_capture, frame, height
+        self,
+        templates: TemplateSet,
+        match_index,
+        match,
+        scoring: Scoring,
+        stats,
+        video_capture,
+        frame,
+        height,
     ):
         def print_timing(label, key):
             print("  %s: %dms" % (label, round(self.timings[key] * 1000)))
@@ -383,7 +395,10 @@ class AuthSession:
         )
         print(_("Black frames ignored: %d ") % (stats.black_tries,))
         print(_("Dark frames ignored: %d ") % (stats.dark_tries,))
-        print(_("Certainty of winning frame: %.3f") % (match * 10,))
+        if scoring.metric == "similarity":
+            print(_("Cosine similarity of winning frame: %.3f") % (match,))
+        else:
+            print(_("Certainty of winning frame: %.3f") % (scoring.report(match),))
 
         # match_index addresses a row of the stacked matrix, not a template.
         owner = templates.owner_of(match_index)
@@ -391,3 +406,14 @@ class AuthSession:
             print(_('Winning model: %d ("%s")') % (owner.id, owner.label or "?"))
         else:
             print(_("Winning model index: %d") % match_index)
+
+
+def _best_score_line(scoring: Scoring, score: float | None) -> str:
+    """
+    The snapshot line for the closest score of a login attempt.
+    """
+    if scoring.metric == "similarity":
+        value = "-" if score is None else str(round(score, 3))
+        return _("Best cosine similarity: ") + value
+    reported = scoring.report(score)
+    return _("Best certainty value: ") + ("-" if reported is None else str(round(reported, 1)))
