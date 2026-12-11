@@ -13,7 +13,7 @@ import numpy as np
 import paths_factory
 from auth import template_store
 from auth.detector_factory import create_pipeline, DetectorFactoryError
-from auth.pipeline import Pipeline
+from auth.pipeline import Pipeline, Scoring
 from i18n import _
 from recorders.video_capture import VideoCapture
 
@@ -32,7 +32,6 @@ if config.get("video", "recording_plugin", fallback="opencv") != "opencv":
 video_capture = VideoCapture(config)
 
 # Read config values to use in the main loop
-video_certainty = config.getfloat("video", "certainty", fallback=3.5) / 10
 exposure = config.getint("video", "exposure", fallback=-1)
 dark_threshold = config.getfloat("video", "dark_threshold", fallback=60)
 
@@ -80,6 +79,9 @@ except DetectorFactoryError as exc:
     print(exc)
     sys.exit(1)
 
+# [video] certainty for the legacy recognizers, [recognition] threshold for SFace
+scoring = Scoring.from_config(config, detector_bundle.recognizer)
+
 templates = None
 
 try:
@@ -91,11 +93,15 @@ except template_store.TemplateSchemaError as exc:
     print(_("Model file has invalid encoding dimensions, skipping recognition: ") + str(exc))
 except template_store.TemplateSpaceMismatch as exc:
     print(str(exc))
+    print(
+        _("Showing faces without recognition. To make face models for the active recognizer, run:")
+    )
+    print("\n\tsudo secureEye re-enroll\n")
 
 pipeline = None
 if templates is not None:
     try:
-        pipeline = Pipeline(detector_bundle, templates, video_certainty)
+        pipeline = Pipeline(detector_bundle, templates, scoring.threshold)
     except ValueError as exc:
         print(str(exc))
 
@@ -254,8 +260,10 @@ try:
                         color = (0, 230, 0)
 
                         # Print the name of the model next to the circle
-                        circle_text = "{} (certainty: {})".format(
-                            owner.label, round(result.distance * 10, 3)
+                        circle_text = "{} ({}: {})".format(
+                            owner.label,
+                            scoring.score_name,
+                            round(scoring.report(result.distance), 3),
                         )
                         cv2.putText(
                             overlay,

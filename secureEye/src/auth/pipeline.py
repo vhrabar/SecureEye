@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import overload
 
 from .detector_factory import PipelineBundle
 from .interfaces import Face, Frame, LivenessResult, Metric, Recognizer
@@ -63,6 +64,10 @@ class Scoring:
             return score
         return min(best, score) if self.metric == "distance" else max(best, score)
 
+    @overload
+    def report(self, score: float) -> float: ...
+    @overload
+    def report(self, score: None) -> None: ...
     def report(self, score: float | None) -> float | None:
         """
         Return ``score`` on the config.ini scale, or None.
@@ -75,6 +80,13 @@ class Scoring:
         The threshold as config.ini states it.
         """
         return self.threshold * self.scale
+
+    @property
+    def score_name(self) -> str:
+        """
+        What a reported score is called: the config key for distances, "similarity" otherwise.
+        """
+        return "similarity" if self.metric == "similarity" else "certainty"
 
 
 @dataclass(frozen=True)

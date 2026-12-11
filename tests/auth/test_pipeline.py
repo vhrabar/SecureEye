@@ -243,3 +243,8 @@ def test_scoring_better_follows_the_metric():
     assert distance.better(0.4, 0.2) == 0.2
     assert similarity.better(0.4, 0.2) == 0.4
     assert distance.report(None) is None
+
+
+def test_scoring_names_the_score_after_its_scale():
+    assert Scoring.from_config(_config(), FakeRecognizer({})).score_name == "certainty"
+    assert Scoring.from_config(_config(), SimilarityRecognizer({})).score_name == "similarity"
