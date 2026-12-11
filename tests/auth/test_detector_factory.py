@@ -139,9 +139,134 @@ def test_explicit_legacy_pipeline_builds_the_detector_backend(monkeypatch):
     assert bundle.backend == "dlib"
 
 
-def test_onnx_pipeline_is_not_available_yet():
-    with pytest.raises(DetectorFactoryError, match="pipeline = onnx is not available yet"):
+@pytest.fixture
+def no_onnx_models(monkeypatch, tmp_path):
+    """Point the onnx model paths at files that do not exist."""
+    import paths_factory
+
+    monkeypatch.setattr(paths_factory, "yunet_model_path", lambda: str(tmp_path / "yunet.onnx"))
+    monkeypatch.setattr(paths_factory, "sface_model_path", lambda: str(tmp_path / "sface.onnx"))
+
+
+@pytest.fixture
+def fake_onnx(monkeypatch, tmp_path):
+    """Model files that exist, and fake YuNet / SFace classes that record their arguments."""
+    import paths_factory
+    from auth.onnx import sface, yunet
+
+    for name in ("yunet.onnx", "sface.onnx"):
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(paths_factory, "yunet_model_path", lambda: str(tmp_path / "yunet.onnx"))
+    monkeypatch.setattr(paths_factory, "sface_model_path", lambda: str(tmp_path / "sface.onnx"))
+
+    built = {}
+
+    class FakeYuNet(Detector):
+        def __init__(self, path, score_threshold, nms_threshold):
+            built["detector"] = self
+            self.args = (path, score_threshold, nms_threshold)
+            self.warmed_up = False
+
+        def warmup(self, size=None):
+            self.warmed_up = True
+
+        def detect(self, frame):
+            return []
+
+    class FakeSFace(Recognizer):
+        def __init__(self, path, model_id):
+            built["recognizer"] = self
+            self.args = (path, model_id)
+
+        model_id = property(lambda self: self.args[1])
+        dim = property(lambda self: 128)
+
+        def embed(self, frame, face):
+            raise NotImplementedError
+
+    monkeypatch.setattr(yunet, "YuNetDetector", FakeYuNet)
+    monkeypatch.setattr(sface, "SFaceRecognizer", FakeSFace)
+    return type("FakeOnnx", (), {"dir": tmp_path, "built": built})()
+
+
+def test_onnx_pipeline_builds_yunet_and_sface(fake_onnx):
+    bundle = create_pipeline(_make_config(backend="dlib", pipeline="onnx"))
+
+    detector, recognizer = fake_onnx.built["detector"], fake_onnx.built["recognizer"]
+    assert bundle.backend == "onnx"
+    assert bundle.detector is detector
+    assert bundle.recognizer is recognizer
+    assert bundle.liveness is None
+    assert bundle.legacy_face_detector is None
+    assert bundle.legacy_pose_predictor is None
+    assert detector.args == (str(fake_onnx.dir / "yunet.onnx"), 0.9, 0.3)
+    assert recognizer.args == (str(fake_onnx.dir / "sface.onnx"), "sface-2021dec")
+    assert detector.warmed_up
+
+
+def test_onnx_pipeline_reads_recognition_settings(fake_onnx):
+    config = _make_config(backend="dlib", pipeline="onnx")
+    config.read_dict(
+        {
+            "recognition": {
+                "model_id": "sface-custom",
+                "detector_score_threshold": "0.7",
+                "detector_nms_threshold": "0.4",
+            }
+        }
+    )
+
+    create_pipeline(config)
+
+    assert fake_onnx.built["detector"].args[1:] == (0.7, 0.4)
+    assert fake_onnx.built["recognizer"].args[1] == "sface-custom"
+
+
+def test_onnx_pipeline_without_models_names_fetch_models(no_onnx_models):
+    with pytest.raises(DetectorFactoryError, match="secureEye fetch-models"):
         create_pipeline(_make_config(backend="dlib", pipeline="onnx"))
+
+
+def test_onnx_model_load_error_becomes_factory_error(fake_onnx, monkeypatch):
+    import cv2
+    from auth.onnx import yunet
+
+    def broken(*args, **kwargs):
+        raise cv2.error("bad model")
+
+    monkeypatch.setattr(yunet, "YuNetDetector", broken)
+
+    with pytest.raises(DetectorFactoryError, match="Could not load the ONNX models"):
+        create_pipeline(_make_config(backend="dlib", pipeline="onnx"))
+
+
+def test_onnx_pipeline_is_cached(fake_onnx):
+    config = _make_config(backend="dlib", pipeline="onnx")
+
+    assert create_pipeline(config) is create_pipeline(config)
+
+
+def test_cache_key_follows_recognition_settings():
+    default = _make_config(backend="dlib", pipeline="onnx")
+    custom = _make_config(backend="dlib", pipeline="onnx")
+    custom.read_dict({"recognition": {"model_id": "sface-custom"}})
+
+    assert detector_factory._cache_key(default) != detector_factory._cache_key(custom)
+
+
+@pytest.mark.skipif(
+    not (Path(SRC_DIR) / "onnx-models" / "face_recognition_sface_2021dec.onnx").exists(),
+    reason="ONNX models not fetched",
+)
+def test_onnx_pipeline_loads_the_real_models():
+    from auth.onnx.sface import SFaceRecognizer
+    from auth.onnx.yunet import YuNetDetector
+
+    bundle = create_pipeline(_make_config(backend="dlib", pipeline="onnx"))
+
+    assert isinstance(bundle.detector, YuNetDetector)
+    assert isinstance(bundle.recognizer, SFaceRecognizer)
+    assert bundle.recognizer.metric == "similarity"
 
 
 def test_unsupported_pipeline_raises_factory_error():
@@ -156,7 +281,7 @@ def test_cache_key_separates_pipelines():
     assert detector_factory._cache_key(legacy) != detector_factory._cache_key(onnx)
 
 
-def test_failed_onnx_build_is_not_cached():
+def test_failed_onnx_build_is_not_cached(no_onnx_models):
     config = _make_config(backend="dlib", pipeline="onnx")
 
     with pytest.raises(DetectorFactoryError):
@@ -172,7 +297,7 @@ def test_cache_key_ignores_legacy_keys_under_onnx():
     assert detector_factory._cache_key(dlib) == detector_factory._cache_key(mediapipe)
 
 
-def test_onnx_pipeline_logs_ignored_legacy_keys(monkeypatch):
+def test_onnx_pipeline_logs_ignored_legacy_keys(monkeypatch, no_onnx_models):
     messages = []
     monkeypatch.setattr(
         detector_factory.syslog,

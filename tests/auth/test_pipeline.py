@@ -19,7 +19,7 @@ from auth.interfaces import (  # noqa: E402
     LivenessResult,
     Recognizer,
 )
-from auth.pipeline import Pipeline  # noqa: E402
+from auth.pipeline import Pipeline, Scoring  # noqa: E402
 from auth.template_store import Template, TemplateSet  # noqa: E402
 
 SPACE = "test-space"
@@ -198,3 +198,53 @@ def test_failed_liveness_is_never_accepted_under_either_metric():
 
         assert not result.accepted
         assert result.row == -1
+
+
+def _config(text=""):
+    import configparser
+
+    config = configparser.ConfigParser()
+    config.read_string(text)
+    return config
+
+
+def test_scoring_for_distance_uses_video_certainty_over_ten():
+    scoring = Scoring.from_config(_config("[video]\ncertainty = 4.2\n"), FakeRecognizer({}))
+
+    assert scoring.metric == "distance"
+    assert scoring.threshold == pytest.approx(0.42)
+    assert scoring.reported_threshold == pytest.approx(4.2)
+    assert scoring.report(0.1) == pytest.approx(1.0)
+
+
+def test_scoring_for_similarity_uses_recognition_threshold_as_is():
+    config = _config("[video]\ncertainty = 4.2\n[recognition]\nthreshold = 0.5\n")
+
+    scoring = Scoring.from_config(config, SimilarityRecognizer({}))
+
+    assert scoring.metric == "similarity"
+    assert scoring.threshold == pytest.approx(0.5)
+    assert scoring.reported_threshold == pytest.approx(0.5)
+    assert scoring.report(0.7) == pytest.approx(0.7)
+
+
+def test_scoring_defaults():
+    assert Scoring.from_config(_config(), FakeRecognizer({})).threshold == pytest.approx(0.35)
+    assert Scoring.from_config(_config(), SimilarityRecognizer({})).threshold == pytest.approx(
+        0.363
+    )
+
+
+def test_scoring_better_follows_the_metric():
+    distance = Scoring.from_config(_config(), FakeRecognizer({}))
+    similarity = Scoring.from_config(_config(), SimilarityRecognizer({}))
+
+    assert distance.better(None, 0.4) == 0.4
+    assert distance.better(0.4, 0.2) == 0.2
+    assert similarity.better(0.4, 0.2) == 0.4
+    assert distance.report(None) is None
+
+
+def test_scoring_names_the_score_after_its_scale():
+    assert Scoring.from_config(_config(), FakeRecognizer({})).score_name == "certainty"
+    assert Scoring.from_config(_config(), SimilarityRecognizer({})).score_name == "similarity"

@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 import SecureEye.Gui
 
 // Match the camera against the user's face models for a while, through secureeye-authd, and show how close each
-// frame comes to the certainty threshold. Nothing is logged in and nothing is saved.
+// frame comes to the match threshold. Nothing is logged in and nothing is saved.
 Kirigami.Dialog {
     id: dialog
 
@@ -18,8 +18,15 @@ Kirigami.Dialog {
 
     readonly property bool hasDistance: !isNaN(session.distance)
     readonly property bool hasCertainty: !isNaN(session.certainty)
-    // The meter runs from 0 to twice the threshold, so the threshold sits in the middle.
-    readonly property real meterMax: dialog.hasCertainty ? session.certainty * 2 : 7
+    // pipeline = onnx scores cosine similarity, where higher is closer; the legacy pipeline scores distance.
+    readonly property bool similarity: session.metric === "similarity"
+    // Distances run from 0 to twice the threshold, so the threshold sits in the middle; similarities from 0 to 1.
+    readonly property real meterMax: dialog.similarity ? 1 : dialog.hasCertainty ? session.certainty * 2 : 7
+
+    // [recognition] threshold needs three decimals (0.363), [video] certainty one (3.5)
+    function formatThreshold(value: real, similarity: bool): string {
+        return value.toFixed(similarity ? 3 : 1);
+    }
 
     readonly property var summary: {
         if (session.state !== CameraSession.State.Finished) {
@@ -33,11 +40,13 @@ Kirigami.Dialog {
         }
         const data = session.resultData;
         const best = data.best_distance;
-        const certainty = dialog.hasCertainty ? session.certainty.toFixed(1) : "?";
+        // daemons before the metric field only scored distances
+        const similarity = (data.metric ?? session.metric) === "similarity";
+        const threshold = dialog.hasCertainty ? dialog.formatThreshold(session.certainty, similarity) : "?";
         if (data.matched_frames > 0) {
             return {
                 type: Kirigami.MessageType.Positive,
-                text: "Recognized in %1 of %2 frames. Closest distance %3; certainty is %4.".arg(data.matched_frames).arg(data.frames).arg(best.toFixed(2)).arg(certainty)
+                text: similarity ? "Recognized in %1 of %2 frames. Highest similarity %3; the threshold is %4.".arg(data.matched_frames).arg(data.frames).arg(best.toFixed(2)).arg(threshold) : "Recognized in %1 of %2 frames. Closest distance %3; certainty is %4.".arg(data.matched_frames).arg(data.frames).arg(best.toFixed(2)).arg(threshold)
             };
         }
         if (best === null || best === undefined) {
@@ -48,7 +57,7 @@ Kirigami.Dialog {
         }
         return {
             type: Kirigami.MessageType.Warning,
-            text: "Not recognized. The closest distance was %1, but certainty is %2. Enroll another face model in this light, or raise certainty in the configuration (less secure).".arg(best.toFixed(2)).arg(certainty)
+            text: similarity ? "Not recognized. The highest similarity was %1, but the threshold is %2. Enroll another face model in this light, or lower the recognition threshold in the configuration (less secure).".arg(best.toFixed(2)).arg(threshold) : "Not recognized. The closest distance was %1, but certainty is %2. Enroll another face model in this light, or raise certainty in the configuration (less secure).".arg(best.toFixed(2)).arg(threshold)
         };
     }
 
@@ -127,7 +136,7 @@ Kirigami.Dialog {
             wrapMode: Text.WordWrap
         }
 
-        // Distance meter: lower is a closer match; the marker is the certainty threshold.
+        // Score meter: a closer match is a lower distance or a higher similarity; the marker is the threshold.
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
@@ -138,11 +147,11 @@ Kirigami.Dialog {
 
                 Controls.Label {
                     Layout.fillWidth: true
-                    text: dialog.hasDistance ? "Distance %1".arg(session.distance.toFixed(2)) : "Distance –"
+                    text: "%1 %2".arg(dialog.similarity ? "Similarity" : "Distance").arg(dialog.hasDistance ? session.distance.toFixed(2) : "–")
                 }
                 Controls.Label {
                     opacity: 0.7
-                    text: dialog.hasCertainty ? "match at %1 or less".arg(session.certainty.toFixed(1)) : ""
+                    text: dialog.hasCertainty ? (dialog.similarity ? "match at %1 or more" : "match at %1 or less").arg(dialog.formatThreshold(session.certainty, dialog.similarity)) : ""
                 }
             }
             Item {
@@ -159,7 +168,8 @@ Kirigami.Dialog {
                     height: parent.height
                     radius: height / 2
                     visible: dialog.hasDistance
-                    width: Math.max(height, Math.min(1, session.distance / dialog.meterMax) * parent.width)
+                    // a negative similarity is as far from a match as zero
+                    width: Math.max(height, Math.min(1, Math.max(0, session.distance) / dialog.meterMax) * parent.width)
 
                     Behavior on width {
                         NumberAnimation {
@@ -173,7 +183,7 @@ Kirigami.Dialog {
                     height: parent.height + Kirigami.Units.smallSpacing * 2
                     visible: dialog.hasCertainty
                     width: 2
-                    x: parent.width / 2 - width / 2
+                    x: Math.min(1, Math.max(0, session.certainty / dialog.meterMax)) * parent.width - width / 2
                     y: -Kirigami.Units.smallSpacing
                 }
             }

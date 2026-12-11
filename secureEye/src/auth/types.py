@@ -13,4 +13,5 @@ class RuntimeStats:
     valid_frames: int = 0
     dark_tries: int = 0
     black_tries: int = 0
-    lowest_certainty: float = 10.0
+    # closest score seen, in the pipeline's units; None until a face was compared
+    best_score: float | None = None

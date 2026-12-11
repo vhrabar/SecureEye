@@ -127,8 +127,33 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(session.frameCount(), 1, kWaitMs);
         QCOMPARE(session.distance(), 2.4);
         QCOMPARE(session.certainty(), 3.5);
+        // reports without a metric come from the legacy pipeline
+        QCOMPARE(session.metric(), QStringLiteral("distance"));
         // frames without a preview keep whatever was shown before
         QVERIFY(!session.hasPreview());
+    }
+
+    void testReportsSimilarities() {
+        FakeDaemon daemon(m_path);
+        CameraSession session;
+        session.setMode(CameraSession::Mode::Test);
+        session.start();
+        const QString id = daemon.accept().value(QStringLiteral("request_id")).toString();
+        daemon.send(daemonEvent(QStringLiteral("started")), id);
+        daemon.send(frame({{QStringLiteral("state"), QStringLiteral("match")},
+                           {QStringLiteral("distance"), 0.62},
+                           {QStringLiteral("certainty"), 0.363},
+                           {QStringLiteral("metric"), QStringLiteral("similarity")}}),
+                    id);
+        QTRY_COMPARE_WITH_TIMEOUT(session.frameCount(), 1, kWaitMs);
+        QCOMPARE(session.distance(), 0.62);
+        QCOMPARE(session.certainty(), 0.363);
+        QCOMPARE(session.metric(), QStringLiteral("similarity"));
+
+        session.reset();
+
+        QCOMPARE(session.metric(), QStringLiteral("distance"));
+        QVERIFY(std::isnan(session.certainty()));
     }
 
     void cancelAsksTheDaemon() {
