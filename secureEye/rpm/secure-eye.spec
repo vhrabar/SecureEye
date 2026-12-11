@@ -14,7 +14,7 @@
 # the rest come from Fedora. Add that COPR as an external repository of the
 # SecureEye project so the builds and installs can resolve them.
 
-%{!?pkg_version:%global pkg_version 0.3.3}
+%{!?pkg_version:%global pkg_version 0.4.0}
 
 
 %undefine __brp_python_bytecompile
@@ -195,6 +195,46 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/io.github.vhrabar.Sec
 %endif
 
 %changelog
+* Fri Dec 11 2026 Vedran Hrabar <vedran.hrabar@outlook.com> - 0.4.0-1
+- Added: Experimental opt-in ONNX pipeline (YuNet + SFace). Set `pipeline =
+  onnx` in `[core]`, run `sudo secureEye fetch-models`, and enroll again
+  with `sudo secureEye re-enroll`. Faces are then detected by YuNet and
+  recognized by SFace through OpenCV's DNN module, with no dlib or mediapipe
+  involved. `pipeline = legacy` stays the default and behaves as before.
+- Added: A `[recognition]` section in `config.ini` for the ONNX pipeline:
+  `threshold`, the smallest cosine similarity that counts as a match
+  (default 0.363, higher is stricter), and `model_id`, the embedding space
+  new face models are saved in. The legacy pipeline keeps using `certainty`
+  in `[video]`.
+- Added: `secureEye fetch-models` also downloads the two ONNX models from
+  opencv_zoo (about 39 MB), checked against pinned sha256 sums, into
+  `/usr/share/secureEye/onnx-models`. The packages don't include them.
+- Added: Face models made by each recognizer live side by side in the same
+  file. Switching pipelines never deletes a model: switching back to
+  `legacy` uses your old models again, without re-enrolling.
+- Added: In the app, the Configuration page offers the pipeline and the
+  `[recognition]` settings. Under `onnx` the recognition test shows cosine
+  similarity, where higher is closer, against `threshold`.
+- Added: Frame reports and recognition test results from `secureeye-authd`
+  carry a `metric` field, `distance` or `similarity`, so clients know which
+  way is closer
+  ([docs/auth-protocol-v2.md](https://github.com/vhrabar/SecureEye/blob/main/docs/auth-protocol-v2.md)).
+- Changed: The Dashboard's download button is now "Download recognition
+  models". It is offered whenever the configured pipeline is missing files:
+  the dlib data files for `detector_backend = dlib`, or the ONNX models for
+  `pipeline = onnx`. Like `fetch-models`, it downloads both.
+- Changed: `sudo secureEye test` labels matches with the score of the active
+  pipeline: `certainty` under `legacy`, `similarity` under `onnx`. When your
+  face models were made by the other recognizer, it tells you to run `sudo
+  secureEye re-enroll`.
+- Changed: A failed login's snapshot shows "-" as its best score when no
+  face was compared, instead of 100.0.
+- Fixed: Rubberstamps no longer need dlib: `hotkey` failed every login on
+  the mediapipe backend, because the session refused all stamps without
+  dlib's pose predictor. `nod` tracks YuNet's landmarks under `pipeline =
+  onnx`. Where it can't track a face (mediapipe), it says so and follows its
+  `failsafe` / `faildeadly` setting.
+
 * Mon Nov 02 2026 Vedran Hrabar <vedran.hrabar@outlook.com> - 0.3.3-1
 - Added: `secureEye fetch-models` downloads the three data files the dlib
   backend needs (about 28 MB) and checks them against pinned sha256 sums.
